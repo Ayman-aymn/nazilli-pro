@@ -205,6 +205,26 @@ suspend fun fetchTikTok(url: String): Triple<String, String, String>? = withCont
     }
 }
 
+
+suspend fun fetchYoutube(url: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+    try {
+        val api = "https://api.cobalt.tools/api/json"
+        val body = "{\"url\":\"${url}\"}"
+        val conn = URL(api).openConnection() as java.net.HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Accept", "application/json")
+        conn.doOutput = true
+        conn.outputStream.write(body.toByteArray())
+        val response = conn.inputStream.bufferedReader().readText()
+        val json = JSONObject(response)
+        val videoUrl = json.getString("url")
+        Pair(videoUrl, "YouTube Video")
+    } catch (e: Exception) {
+        null
+    }
+}
+
 fun downloadFile(context: Context, url: String, filename: String) {
     Thread {
         try {

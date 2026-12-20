@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -195,11 +196,18 @@ suspend fun fetchTikTok(url: String): Triple<String, String, String>? = withCont
 }
 
 fun downloadFile(context: Context, url: String, filename: String) {
-    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    val request = DownloadManager.Request(Uri.parse(url))
-        .setTitle(filename)
-        .setDescription("تنزيل من Nazilli Pro")
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NazilliPro/$filename")
-    dm.enqueue(request)
+    try {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle(filename)
+            .setDescription("تنزيل من Nazilli Pro")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NazilliPro/$filename")
+            .addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36")
+            .addRequestHeader("Referer", "https://www.tiktok.com/")
+        dm.enqueue(request)
+        Toast.makeText(context, "بدأ التنزيل... تحقق من الإشعارات", Toast.LENGTH_LONG).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "فشل البدء: ${e.message}", Toast.LENGTH_LONG).show()
+    }
 }

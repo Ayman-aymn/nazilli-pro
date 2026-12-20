@@ -24,6 +24,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
@@ -199,37 +206,86 @@ suspend fun fetchTikTok(url: String): Triple<String, String, String>? = withCont
 }
 
 fun downloadFile(context: Context, url: String, filename: String) {
-    try {
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle(filename)
-            .setDescription("تنزيل من Nazilli Pro")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .addRequestHeader("User-Agent", "Mozilla/5.0")
-            .addRequestHeader("Referer", "https://www.tiktok.com/")
+    Thread {
+        try {
+            val h = URL(url).openConnection() as HttpURLConnection
+            h.requestMethod = "HEAD"
+            h.setRequestProperty("User-Agent", "Mozilla/5.0")
+            val total = h.contentLengthLong
+            h.disconnect()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val contentValues = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, filename)
-                put(MediaStore.Downloads.MIME_TYPE, "video/mp4")
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            val dir = context.getExternalFilesDir(null)
+            dir?.mkdirs()
+            val out = File(dir, filename)
+
+            val parts = if (total > 1024 * 1024) 4 else 1
+            val raf = RandomAccessFile(out, "rw")
+            if (total > 0) raf.setLength(total)
+            raf.close()
+
+            val threads = Array(parts) { i ->
+                Thread {
+                    try {
+                        val from = if (total > 0) total * i / parts else 0
+                        val to = if (total > 0) total * (i + 1) / parts - 1 else -1
+                        val c = URL(url).openConnection() as HttpURLConnection
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0")
+                        if (to > 0) c.setRequestProperty("Range", "bytes=$from-$to")
+                        val inp = c.inputStream
+                        val f = RandomAccessFile(out, "rw")
+                        f.seek(from)
+                        val buf = ByteArray(65536)
+                        var n: Int
+                        while (inp.read(buf).also { n = it } > 0) {
+                            f.write(buf, 0, n)
+                        }
+                        f.close()
+                        inp.close()
+                    } catch (e: Exception) { }
+                }
             }
-            val destinationUri = context.contentResolver.insert(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                contentValues
-            )
-            if (destinationUri == null) {
-                Toast.makeText(context, "فشل إنشاء مسار التنزيل", Toast.LENGTH_LONG).show()
-                return
+            threads.forEach { it.start() }
+            threads.forEach { it.join() }
+
+            // الحفظ في MediaStore أو المسار المباشر
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val cv = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                    put(MediaStore.Downloads.MIME_TYPE, if (filename.endsWith(".mp3")) "audio/mpeg" else "video/mp4")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                if (uri != null) {
+                    val os = context.contentResolver.openOutputStream(uri)
+                    val is_ = FileInputStream(out)
+                    val buf = ByteArray(65536)
+                    var n: Int
+                    while (is_.read(buf).also { n = it } > 0) os?.write(buf, 0, n)
+                    is_.close()
+                    os?.close()
+                    out.delete()
+                }
+            } else {
+                val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "")
+                publicDir.mkdirs()
+                val dst = File(publicDir, filename)
+                val is_ = FileInputStream(out)
+                val os = FileOutputStream(dst)
+                val buf = ByteArray(65536)
+                var n: Int
+                while (is_.read(buf).also { n = it } > 0) os.write(buf, 0, n)
+                is_.close()
+                os.close()
+                out.delete()
             }
-            request.setDestinationUri(destinationUri)
-        } else {
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context, "✅ تم التنزيل بنجاح", android.widget.Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context, "❌ فشل: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
-
-        dm.enqueue(request)
-        Toast.makeText(context, "بدأ التنزيل... تحقق من الإشعارات", Toast.LENGTH_LONG).show()
-    } catch (e: Exception) {
-        Toast.makeText(context, "فشل البدء: ${e.message}", Toast.LENGTH_LONG).show()
-    }
+    }.start()
 }

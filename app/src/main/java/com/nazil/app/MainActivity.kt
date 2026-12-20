@@ -4,6 +4,9 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import android.os.Environment
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -202,9 +205,28 @@ fun downloadFile(context: Context, url: String, filename: String) {
             .setTitle(filename)
             .setDescription("تنزيل من Nazilli Pro")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NazilliPro/$filename")
-            .addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36")
+            .addRequestHeader("User-Agent", "Mozilla/5.0")
             .addRequestHeader("Referer", "https://www.tiktok.com/")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val contentValues = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                put(MediaStore.Downloads.MIME_TYPE, "video/mp4")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val destinationUri = context.contentResolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                contentValues
+            )
+            if (destinationUri == null) {
+                Toast.makeText(context, "فشل إنشاء مسار التنزيل", Toast.LENGTH_LONG).show()
+                return
+            }
+            request.setDestinationUri(destinationUri)
+        } else {
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+        }
+
         dm.enqueue(request)
         Toast.makeText(context, "بدأ التنزيل... تحقق من الإشعارات", Toast.LENGTH_LONG).show()
     } catch (e: Exception) {

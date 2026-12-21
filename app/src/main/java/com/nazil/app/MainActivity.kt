@@ -103,7 +103,7 @@ fun DownloadScreen(context: Context) {
                     loading = true
                     status = "⏳ جاري جلب الفيديو..."
                     try {
-                        val isYoutube = url.contains("youtube.com") || url.contains("youtu.be")
+                        val isYoutube = url.contains("youtu") || url.contains("youtube")
                         val result = if (isYoutube) fetchYoutube(url) else fetchTikTok(url)
                         if (result != null) {
                             videoUrl = result.first

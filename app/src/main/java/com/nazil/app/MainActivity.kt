@@ -134,6 +134,34 @@ fun DownloadScreen(context: Context) {
         ) {
             Text(if (loading) "جاري المعالجة..." else "🔍 جلب الفيديو")
         }
+        // زر يوتيوب
+        Button(
+            onClick = {
+                scope.launch {
+                    loading = true
+                    status = "⏳ جاري جلب فيديو يوتيوب..."
+                    try {
+                        val result = fetchYoutube(url)
+                        if (result != null) {
+                            videoUrl = result.first
+                            audioUrl = result.first
+                            title = result.second
+                            status = "✅ تم الجلب: $title"
+                        } else {
+                            status = "❌ لم نتمكن من جلب فيديو يوتيوب"
+                        }
+                    } catch (e: Exception) {
+                        status = "❌ خطأ: ${e.message}"
+                    }
+                    loading = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !loading && url.isNotBlank() && url.contains("youtube")
+        ) {
+            Text("▶️ جلب من يوتيوب")
+        }
+
 
         if (videoUrl != null) {
             Card(modifier = Modifier.fillMaxWidth()) {

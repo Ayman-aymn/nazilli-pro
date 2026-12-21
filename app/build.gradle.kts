@@ -50,6 +50,4 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    implementation("com.github.yausername.youtubedl-android:library:0.15.0")
-    implementation("com.github.yausername.youtubedl-android:ffmpeg:0.15.0")
 }

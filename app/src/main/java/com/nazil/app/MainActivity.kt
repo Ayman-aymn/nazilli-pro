@@ -4,18 +4,12 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.content.ContentValues
-import android.os.Build
-import android.provider.MediaStore
 import android.os.Environment
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -27,8 +21,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
-import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
@@ -45,6 +37,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
@@ -52,9 +45,7 @@ fun AppRoot() {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Nazilli Pro", fontWeight = FontWeight.Bold) }
-            )
+            TopAppBar(title = { Text("Nazilli Pro", fontWeight = FontWeight.Bold) })
         },
         bottomBar = {
             NavigationBar {
@@ -93,9 +84,7 @@ fun DownloadScreen(context: Context) {
     val scope = rememberCoroutineScope()
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("⬇️ تنزيل الفيديوهات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -103,7 +92,7 @@ fun DownloadScreen(context: Context) {
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text("الصق رابط تيك توك") },
+            label = { Text("الصق رابط تيك توك أو يوتيوب") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -114,7 +103,8 @@ fun DownloadScreen(context: Context) {
                     loading = true
                     status = "⏳ جاري جلب الفيديو..."
                     try {
-                        val result = fetchTikTok(url)
+                        val isYoutube = url.contains("youtube.com") || url.contains("youtu.be")
+                        val result = if (isYoutube) fetchYoutube(url) else fetchTikTok(url)
                         if (result != null) {
                             videoUrl = result.first
                             audioUrl = result.second
@@ -134,34 +124,6 @@ fun DownloadScreen(context: Context) {
         ) {
             Text(if (loading) "جاري المعالجة..." else "🔍 جلب الفيديو")
         }
-        // زر يوتيوب
-        Button(
-            onClick = {
-                scope.launch {
-                    loading = true
-                    status = "⏳ جاري جلب فيديو يوتيوب..."
-                    try {
-                        val result = fetchYoutube(url)
-                        if (result != null) {
-                            videoUrl = result.first
-                            audioUrl = result.first
-                            title = result.second
-                            status = "✅ تم الجلب: $title"
-                        } else {
-                            status = "❌ لم نتمكن من جلب فيديو يوتيوب"
-                        }
-                    } catch (e: Exception) {
-                        status = "❌ خطأ: ${e.message}"
-                    }
-                    loading = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !loading && url.isNotBlank() && url.contains("youtube")
-        ) {
-            Text("▶️ جلب من يوتيوب")
-        }
-
 
         if (videoUrl != null) {
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -199,9 +161,7 @@ fun DownloadScreen(context: Context) {
 @Composable
 fun SettingsScreen() {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("⚙️ الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -233,21 +193,20 @@ suspend fun fetchTikTok(url: String): Triple<String, String, String>? = withCont
     }
 }
 
-
-suspend fun fetchYoutube(url: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+suspend fun fetchYoutube(url: String): Triple<String, String, String>? = withContext(Dispatchers.IO) {
     try {
-        val api = "https://api.cobalt.tools/api/json"
-        val body = "{\"url\":\"${url}\"}"
-        val conn = URL(api).openConnection() as java.net.HttpURLConnection
+        val api = "https://yt-proxy-ochre.vercel.app/download"
+        val body = "{\"url\":\"$url\"}"
+        val conn = URL(api).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Accept", "application/json")
         conn.doOutput = true
         conn.outputStream.write(body.toByteArray())
         val response = conn.inputStream.bufferedReader().readText()
         val json = JSONObject(response)
-        val videoUrl = json.getString("url")
-        Pair(videoUrl, "YouTube Video")
+        val videoUrl = json.optString("url", "")
+        val title = json.optString("title", "YouTube Video")
+        if (videoUrl.isNotEmpty()) Triple(videoUrl, videoUrl, title) else null
     } catch (e: Exception) {
         null
     }
@@ -295,14 +254,13 @@ fun downloadFile(context: Context, url: String, filename: String) {
             threads.forEach { it.start() }
             threads.forEach { it.join() }
 
-            // الحفظ في MediaStore أو المسار المباشر
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val cv = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, filename)
-                    put(MediaStore.Downloads.MIME_TYPE, if (filename.endsWith(".mp3")) "audio/mpeg" else "video/mp4")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val cv = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, if (filename.endsWith(".mp3")) "audio/mpeg" else "video/mp4")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                 }
-                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
                 if (uri != null) {
                     val os = context.contentResolver.openOutputStream(uri)
                     val is_ = FileInputStream(out)

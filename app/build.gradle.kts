@@ -5,7 +5,6 @@ plugins {
 
 android {
     namespace = "com.nazil.app"
-    ndk { abiFilters += "arm64-v8a" }
     compileSdk = 34
 
     defaultConfig {
